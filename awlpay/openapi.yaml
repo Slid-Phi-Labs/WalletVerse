@@ -3,10 +3,11 @@ info:
   title: AwLPay API
   version: 1.0.0
   description: |
-    Live AwLPay surface (https://awlpay.fly.dev). Integer cents everywhere.
-    POST /api/pay/quote is FREE. POST /api/pay/execute is 402-gated: the
-    caller proves the route-price payment with an x402 X-PAYMENT header;
-    without it the server answers 402 with PaymentRequirements.
+    AwLPay Python surface (/api/pay/*). Integer cents everywhere.
+    Route toll ROUTE_PRICE_CENTS=1 (1 cent USDC). Host awlpay.fly.dev
+    was DNS NXDOMAIN as of 2026-12-01 (betterment ×22) — run locally.
+    POST /api/pay/quote is FREE. POST /api/pay/execute is 402-gated:
+    caller proves payment with X-PAYMENT or gets 402 PaymentRequirements.
 servers:
   - url: https://awlpay.fly.dev
 paths:

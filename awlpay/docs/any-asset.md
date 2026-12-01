@@ -1,3 +1,8 @@
+> **DESIGN-ONLY / ARCHIVE (2026-12-01).** This doc describes a
+> multi-venue median book, card rails, and `/v1/quote|settle`.
+> The shipping server uses CoinGecko-or-Mock (`server/oracle.py`)
+> and `/api/pay/*`. Do not treat this page as live product law.
+
 # Any-asset settle
 
 A wallet sets `accepted_asset`. A payer sends any asset that has a live USD price. The receiver is credited that payment converted into the asset they keep. Fees are extra. They do not change what the receiver keeps unless the fees eat the payment, in which case the quote refuses.

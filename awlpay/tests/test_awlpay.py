@@ -67,8 +67,15 @@ def test_mock_oracle():
 
 
 def test_coingecko_never_raises():
-    o = oracle.CoinGeckoOracle(timeout=0.001)  # guaranteed timeout
+    o = oracle.CoinGeckoOracle(timeout=0.001)  # guaranteed timeout; no fallback
     assert o.get_price_usd("ethereum", "ETH") is None
+    assert o.get_price_usd("nope", "NOPE") is None
+
+
+def test_coingecko_usdc_peg_and_fallback():
+    o = oracle.CoinGeckoOracle(timeout=0.001, fallback=oracle.default_mock_oracle())
+    assert o.get_price_usd("base", "USDC") == 1.0  # peg, no network
+    assert o.get_price_usd("ethereum", "ETH") == 4000.0  # fallback after timeout
     assert o.get_price_usd("nope", "NOPE") is None
 
 

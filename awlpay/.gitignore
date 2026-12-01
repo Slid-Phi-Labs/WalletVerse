@@ -1,4 +1,32 @@
+# Python
 .venv/
-__pycache__/
 venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.tmp
+
+# Node
 node_modules/
+sdk/dist/
+
+# Secrets / local ops
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+!brand/**
+AWL_RELAYER_KEY*
+.betterment/
+LOOP_REPORT.md
+chamber/
+*.sk

@@ -25,6 +25,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 
 from server import xrpl as xrplmod  # noqa: E402
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    not getattr(xrplmod, 'XRPL_AVAILABLE', True),
+    reason='xrpl-py not installed',
+)
 from server import x402 as x402mod  # noqa: E402
 from server.oracle import MockOracle  # noqa: E402
 

@@ -43,8 +43,27 @@ import threading
 import time
 import urllib.request
 
-from xrpl.core.addresscodec import is_valid_classic_address
-from xrpl.utils import xrp_to_drops, drops_to_xrp
+try:
+    from xrpl.core.addresscodec import is_valid_classic_address
+    from xrpl.utils import xrp_to_drops, drops_to_xrp
+    XRPL_AVAILABLE = True
+except ImportError:  # optional until pip install -r server/requirements.txt
+    XRPL_AVAILABLE = False
+
+    def is_valid_classic_address(_addr: str) -> bool:  # type: ignore[misc]
+        raise RuntimeError(
+            'xrpl-py not installed; pip install -r server/requirements.txt'
+        )
+
+    def xrp_to_drops(_xrp):  # type: ignore[misc]
+        raise RuntimeError(
+            'xrpl-py not installed; pip install -r server/requirements.txt'
+        )
+
+    def drops_to_xrp(_drops):  # type: ignore[misc]
+        raise RuntimeError(
+            'xrpl-py not installed; pip install -r server/requirements.txt'
+        )
 
 # --------------------------------------------------------------------------
 # constants

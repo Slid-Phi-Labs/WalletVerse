@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Create the awlpay Fly machine WITHOUT regenerating the relayer seed.
 
-The AWL_RELAYER_KEY secret was already stored (2026-09-28); this only
-creates the machine with the small self-provisioning boot script.
+Historical helper. As of 2026-12-01 `awlpay.fly.dev` does not resolve
+on the lab Fly login — treat secrets/machine claims as stale until an
+owner-approved recreate. Prefer Dockerfile + fly.toml deploy flow.
 """
 import json
 import sys
@@ -38,7 +39,7 @@ def main():
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "AWL_MODE": "prod",
                 "AWL_ORACLE": "coingecko",
-                "AWL_TEST_MODE": "0",
+                # AWL_LOCAL_DEV intentionally omitted (must stay off)
             },
             "init": {"cmd": ["sh", "-c", BOOT]},
             "restart": {"policy": "always"},

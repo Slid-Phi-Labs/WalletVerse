@@ -1,0 +1,14 @@
+[project]
+name = "awlpay-server"
+version = "0.2.0"
+description = "AwLPay Python ASGI server (quote + x402 execute). Not the published npm/PyPI 'awlpay' name."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+
+# Install runtime deps from server/requirements.txt for now.
+# This pyproject exists so the tree has an honest version stamp; it does
+# not claim a public PyPI upload.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

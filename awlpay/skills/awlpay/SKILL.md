@@ -1,71 +1,73 @@
 ---
 name: awlpay
-description: Agent payments across blockchains. Use when an agent needs a wallet, needs to send or receive crypto, or needs spend caps on agent spending. One SDK: Base + Solana USDC, XRP, BTC.
-version: 1.0.0
+description: Agent payment quotes and x402-gated execute for Slid Phi Labs AwLPay. Use when an agent needs a priced USDC path across ethereum/base/polygon/arbitrum/solana, a sandbox PayPal fiat bridge, or integer-cent fee math.
+version: 1.1.0
 metadata:
   author: Slid Phi Labs
-  repo: https://github.com/ceedot-rock/awlpay
+  repo: https://github.com/ceedot-rock/WalletVerse/tree/main/awlpay
 ---
 
 # AwLPay
 
-Payments for agents across blockchains. One wallet that sends and receives on
-Base, Solana, XRP, and Bitcoin, so an agent can hold money and pay for things
-on its own.
+Python ASGI product in `WalletVerse/awlpay`: free `POST /api/pay/quote`,
+x402-gated `POST /api/pay/execute` (1¢ route toll), Ed25519-signed receipts,
+integer-cent FeeManager law in `spec/`.
 
-## Install
+## Install (honest)
+
+There is **no** public `npm install awlpay` / `pip install awlpay` product
+package from this tree as of 2026-12-01. Clone and run locally:
 
 ```bash
-npm install awlpay        # 0.1.1
-pip install awlpay        # 0.1.0
+git clone https://github.com/ceedot-rock/WalletVerse.git
+cd WalletVerse/awlpay
+pip install -r server/requirements.txt
+export AWL_RELAYER_KEY=$(python -c "from nacl.signing import SigningKey; print(SigningKey.generate().encode().hex())")
+uvicorn server.app:app --host 127.0.0.1 --port 8899
 ```
 
-## Quickstart (5 minutes)
+TypeScript client: private package `@awlpay/sdk` under `sdk/` (speaks
+`/api/pay/*`). `js-sdk/dist` is legacy AgentWallet binaries without sources
+in-tree — do not treat it as the product SDK.
 
-```python
-from awlpay import AgentWallet
+## Quickstart
 
-# Testnet by default — no real money moves until you switch networks
-wallet = AgentWallet()
-
-# Encrypted local wallet, spend caps enforced on every send
-wallet.set_spend_cap("10.00")  # USD cap per period
-
-# Send USDC on Base (testnet)
-receipt = wallet.send(
-    to="0xRecipientAddress",
-    amount="1.00",
-    asset="USDC",
-    network="base",
-)
-print(receipt.tx_hash)
+```bash
+curl -X POST http://127.0.0.1:8899/api/pay/quote \
+  -H 'Content-Type: application/json' \
+  -d '{"from_chain":"base","from_token":"USDC","to_chain":"solana","to_token":"USDC","amount_cents":10000}'
 ```
 
-Full quickstart: see QUICKSTART.md in the repo.
+Execute requires a real x402 `X-PAYMENT` proof (or `AWL_LOCAL_DEV=1` +
+`X-Test-Payment: ok` for local mock only — loud warning).
 
 ## Rails
 
-| Rail | Asset | Notes |
-|------|-------|-------|
-| Base | USDC | live |
-| Solana | USDC | live |
-| XRP | XRP | activated for testing |
-| Bitcoin | BTC | funded, live-fired (2,000 sats broadcast) |
-
-Rails go live with minimal funds and get proven, not promised. A live-money
-test moved real funds through escrow, payout, refund, and reimbursement and
-reconciled to the cent (2.039987 USDC).
+| Rail | Asset | Posture |
+|------|-------|---------|
+| ethereum / base / polygon / arbitrum | USDC (+ ETH as wired) | conversion graph; settlement testnet-first; mainnet settlement hard-refused |
+| solana | USDC (+ SOL as wired) | same; Solana x402 advertised only when `AWL_PAY_TO_SOL` set |
+| PayPal | USD ↔ USDC | **sandbox-only** (production endpoint hard-refused) |
+| XRPL | XRP | testnet helpers; optional dep `xrpl-py` |
+| Tron / BTC / Lightning / Stellar / BSC | — | **not** product rails |
 
 ## Pricing
 
 | Tier | Price |
 |------|-------|
 | Free | 0.5% per transaction, no fixed fee |
-| Pro | $39/mo — 0% under cap ($30k volume or 500 txs/mo), overage falls back to Free |
-| L33t | $799/mo unlimited (fair-use compute guard) |
+| Pro | $39/mo — 0% under cap ($30k volume or 500 txs/mo), overage → Free |
+| L33t | $799/mo unlimited (fair-use ~127,669 txs/mo) |
+| Route toll | **1¢** USDC per `/execute` (`ROUTE_PRICE_CENTS`) |
+
+## Honesty
+
+- Quotes are **fresh at execute** — no stored quote_id / lock TTL.
+- Oracle / feed manipulation is **out of scope** of the price guarantee.
+- Live API: https://awlpay.fly.dev (`/healthz`, `/api/pay/quote`).
+- Integer-exact fee math is real; bridge hops labeled `ccip` are path placeholders until an adapter settles them.
 
 ## Links
 
-- Repo: https://github.com/ceedot-rock/awlpay
-- npm: https://www.npmjs.com/package/awlpay
-- PyPI: https://pypi.org/project/awlpay/
+- Source: https://github.com/ceedot-rock/WalletVerse/tree/main/awlpay
+- Lab page: https://www.slidphilabs.com/awlpay

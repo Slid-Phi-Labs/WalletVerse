@@ -169,9 +169,19 @@ def get_oracle() -> PriceOracle:
     global _oracle
     if _oracle is None:
         if os.environ.get("AWL_ORACLE", "").lower() == "coingecko":
-            log_event("oracle", oracle="coingecko",
-                      note="TRUST ASSUMPTION: centralized feed")
-            _oracle = CoinGeckoOracle()
+            # Default ON: when CoinGecko is rate-limited/blocked (common on
+            # shared Fly egress), fall back to the labeled mock map for
+            # known tokens so quotes still work. Set AWL_ORACLE_FALLBACK=0
+            # to refuse instead. USDC is always $1 peg inside CoinGeckoOracle.
+            use_fb = os.environ.get("AWL_ORACLE_FALLBACK", "1") != "0"
+            fb = default_mock_oracle() if use_fb else None
+            log_event(
+                "oracle",
+                oracle="coingecko",
+                fallback=bool(fb),
+                note="TRUST ASSUMPTION: centralized feed; USDC=$1 peg",
+            )
+            _oracle = CoinGeckoOracle(fallback=fb)
         else:
             # LOUD: the default is hardcoded mock prices, not market data.
             # This runs once per process (the oracle is cached).

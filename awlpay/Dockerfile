@@ -6,7 +6,8 @@
 # arrives at runtime via Fly secrets (see DEPLOY.md).
 #
 # Build:  docker build -t awlpay:1.0 .
-# Run:    docker run -p 8080:8080 -e AWL_TEST_MODE=0 awlpay:1.0
+# Run:    docker run -p 8080:8080 -e AWL_MODE=prod awlpay:1.0
+# Do not set AWL_LOCAL_DEV=1 in prod (test-payment bypass).
 
 FROM python:3.12-slim AS runtime
 

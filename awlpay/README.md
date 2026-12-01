@@ -2,8 +2,6 @@
 
 [![Audited checks](https://github.com/ceedot-rock/awlpay/actions/workflows/audited-checks.yml/badge.svg)](https://github.com/ceedot-rock/awlpay/actions/workflows/audited-checks.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![npm](https://img.shields.io/npm/v/awlpay.svg)](https://www.npmjs.com/package/awlpay)
-[![PyPI](https://img.shields.io/pypi/v/awlpay.svg)](https://pypi.org/project/awlpay/)
 
 **AwLPay** is the money rail for AI agents: quote a conversion for free
 (`POST /api/pay/quote`), execute behind an x402 payment gate
@@ -14,17 +12,16 @@ bridge (USD ↔ USDC, sandbox-only) — if a token has a verifiable price and a
 priced path exists, it pays; when the math doesn't work it refuses with a
 reason, never a bad rate. The Free tier costs 0.5% per transaction, no fixed
 fee, all fee math in integer cents and machine-verified against the CuNi law
-fixtures in `spec/`. Live at https://awlpay.fly.dev.
+fixtures in `spec/`. **Live:** https://awlpay.fly.dev (`GET /healthz`, free `POST /api/pay/quote`).
 
 **The server is the product.** `server/` is a Python (Starlette) service that
-is live in production, has moved real USDC through its toll engine, and
-earned real toll revenue. Everything else in this repo is tooling around it.
+is live at https://awlpay.fly.dev. HONEST LIMITS below still apply: settlement is testnet-first; quotes use CoinGecko with USDC=$1 peg and labeled mock fallback when the feed is blocked. Everything else in this repo is tooling around it.
 
 ## Install and quick start
 
 ```bash
-git clone https://github.com/ceedot-rock/awlpay.git
-cd awlpay
+git clone https://github.com/ceedot-rock/WalletVerse.git
+cd WalletVerse/awlpay
 pip install -r server/requirements.txt
 # generate a relayer signing key for this deploy (receipts are Ed25519-signed)
 export AWL_RELAYER_KEY=$(python3 -c "from nacl.signing import SigningKey; print(SigningKey.generate().encode().hex())")
@@ -50,33 +47,48 @@ endpoint); XRPL helpers are testnet read-only.
 |------|-----------|--------|
 | `server/` | **The product.** Python ASGI server: quote, x402-gated execute, toll engine, ChainRelay settlement, Chamber attestation, PWA | **Live** at awlpay.fly.dev |
 | `spec/` | CuNi law: FeeManager, SettlementEngine, Profile + machine-verified fixtures | Law |
-| `tests/` | 86 Python tests (fees, oracle, router, chamber, settlement, x402, chains, cross-check) | Green |
+| `tests/` | Python tests (fees, oracle, router, chamber, settlement, x402, chains, cross-check) | See **Test baseline** below |
 | `sdk/` | TypeScript client SDK | Client tooling — see note below |
 | `mcp/` | MCP server for agent wallets | Client tooling — see note below |
 | `exact/` | CuNi specs + bank receipts (fee-tier verification corpus) | Reference |
 | `brand/` | Logos, lockups, icons, OG images | Assets |
 | `docs/` | Product docs pack | Reference |
-| `openapi.yaml` | API description | **Stale** — see note below |
-| `fly.toml`, `Dockerfile`, `deploy-fly.py`, `create-machine.py` | Production deploy | Live infra |
+| `openapi.yaml` | API description for `/api/pay/*` + healthz | Current surface (see note) |
+| `fly.toml`, `Dockerfile`, `deploy-fly.py`, `create-machine.py` | Production deploy | Plan / scripts; app not resolving on Fly 2026-12-01 |
 
 ### Client-tooling notes (read before using)
 
-- **`sdk/`** targets `/v1/*` routes from an earlier TypeScript prototype. The
-  live server speaks `/api/pay/quote` and `/api/pay/execute`. The SDK needs a
-  route remap before it works against production — the fee math and types are
-  good, the endpoints are not.
+- **`sdk/`** (`@awlpay/sdk`, `private: true`) speaks **`/api/pay/quote`** and
+  **`/api/pay/execute`**. Fee helpers mirror CuNi. Not published to npm.
+- **`js-sdk/`** is **dist-only** legacy AgentWallet JS (no `src/` in-tree).
+  Do not treat it as the product SDK; prefer `sdk/` or raw HTTP.
 - **`mcp/`** defaults to `https://awlpay.fly.dev` (override with
-  `AWLPAY_BASE_URL`) and speaks the live `/api/pay/*` routes. Its local
-  fee preview mirrors `server/fees.py` exactly (0.5% flat).
-- **`openapi.yaml`** describes the old TypeScript server's `/v1/*` surface,
-  not the live Python server. Kept for reference; a fresh spec for
-  `/api/pay/*` is TODO.
+  `AWLPAY_BASE_URL`). That host was DNS NXDOMAIN as of 2026-12-01 — point
+  `AWLPAY_BASE_URL` at localhost when developing. Fee preview mirrors
+  `server/fees.py` (0.5% flat).
+- **`openapi.yaml`** describes the Python `/api/pay/*` + healthz surface
+  (not the retired `/v1/*` prototype). Route toll in docs: **1¢**.
 
 ## Fee tiers (locked 2026-09-27)
 
 Free: 0.5%/tx, no fixed fee. Pro: $39/mo, $0 under $30k volume / 500 txs. L33t:
 $799/mo unlimited. All integer cents, machine-verified against the CuNi law
 in `spec/`.
+
+
+## Test baseline (2026-12-01)
+
+```bash
+pip install -r server/requirements.txt
+python -m pytest tests -q
+```
+
+Requires pinned deps including `xrpl-py` and `web3`. `server/xrpl.py` soft-imports
+`xrpl-py` so the suite can collect without it (XRPL tests skip). Measured on
+2026-12-01 after `pip install -r server/requirements.txt` extras: **199 passed,
+7 skipped**. Older README numbers (86 / 64 / 47 / 205) are historical.
+Do not claim **Green** until the command above is green on your machine.
+
 
 ---
 
@@ -231,15 +243,6 @@ with a machine-readable v2 `paymentRequirements` body and a
    scheme: "exact", network: "eip155:8453",
    payload: {txHash: "0x…", payerSig: "0x…"}}))`.
 
-1. transfers **≥ 250,000 USDC base units** (25¢) to the rail's `payTo`,
-2. signs the binding message with the **paying address** —
-   EIP-191 `personal_sign` over
-   `"awlpay payment proof\ntxHash: <0x…>\nresource: <exact execute URL>"`
-   (this binds the proof to the caller and the endpoint, so nobody can
-   front-run someone else's txHash),
-3. retries with header `X-PAYMENT: base64url(JSON({x402Version: 2,
-   scheme: "exact", network: "eip155:8453",
-   payload: {txHash: "0x…", payerSig: "0x…"}}))`.
 
 The server verifies **read-only** against the chain: txHash format → receipt
 exists and succeeded → canonical USDC `Transfer` logs to `payTo` sum ≥ price
@@ -327,7 +330,7 @@ startup warning in that mode). The old `AWL_TEST_MODE` is retired and inert.
 | `AWL_RELAYER_KEY` | (ephemeral) | 64-hex-char Ed25519 seed; unset → per-process test key |
 | `AWL_MAINNET_ENABLED` | `0` | `1` → settlement refuses loudly (no mainnet in v1) |
 | `AWL_MODE` | `mock-local` | reported in /health |
-| `AWL_PAY_TO` | *(unset)* | EVM `payTo` address that receives the 25¢ USDC (required for any EVM rail) |
+| `AWL_PAY_TO` | *(unset)* | EVM `payTo` address that receives the **1¢** route toll USDC (required for any EVM rail) |
 | `AWL_PAY_TO_SOL` | *(unset)* | Solana `payTo` address; Solana rail advertised only when set |
 | `AWL_RPC_BASE` | *(unset)* | Base mainnet RPC — **no public fallback**; set this to take real Base payments |
 | `AWL_RPC_BASE_SEPOLIA` | `https://sepolia.base.org` | Base Sepolia RPC (public fallback) |
@@ -416,7 +419,7 @@ curl -s -X POST http://127.0.0.1:8899/api/pay/quote \
   -d '{"from_chain":"ethereum","from_token":"ETH","to_chain":"base","to_token":"USDC","amount_cents":10000,"tier":0}'
 ```
 
-Execute: unpaid first to see the 402, then pay 25¢ USDC to the listed
+Execute: unpaid first to see the 402, then pay 1¢ USDC to the listed
 `payTo` on your chosen rail, EIP-191 `personal_sign` the binding message
 with the paying address, and retry with `X-PAYMENT`:
 ```bash

@@ -29,10 +29,22 @@ you prefer to stay anonymous.
   `server/fees.py`
 - Receipt forgery or chamber-signature verification weaknesses
 - Payment-hash or idempotency-key replay that double-executes
-- The `awlpay` npm and PyPI packages
+- The in-repo `sdk/` TypeScript client and `server/` Python service
+  (public npm/PyPI `awlpay` packages are not published from this tree
+  as of 2026-12-01)
 
 ## Out of scope
 
 - Operator deployments we do not run (your own keys, your own config)
 - Social engineering, spam, or denial-of-service against hosted demos
-- Mainnet behavior: this repo hard-disables mainnet by design
+- Mainnet settlement: this repo hard-refuses mainnet settlement by design
+- **Oracle / price-feed integrity** (CoinGecko or Mock): manipulation and
+  stale prints are outside the AwLPay price-lock guarantee. Execute
+  re-quotes fresh; there is no stored quote_id TTL lock.
+
+## Operational limits
+
+- `AWL_RELAYER_KEY` is operator custody; unset → ephemeral per-process key
+- x402 replay state is in-memory unless `AWL_X402_STATE` (or successor)
+  persistence is configured — do not assume multi-instance replay safety
+- `AWL_LOCAL_DEV=1` enables a loud test bypass; never enable in prod

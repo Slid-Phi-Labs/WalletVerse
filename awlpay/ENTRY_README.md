@@ -41,7 +41,7 @@ as every awLPay rail:
 ## Run it
 
 ```bash
-cd ~/workspace/awlpay
+cd /path/to/WalletVerse/awlpay
 venv/bin/python -m pytest tests/test_paypal_rail.py -q   # 27 tests, no network
 venv/bin/python scripts/demo-paypal-bridge.py 2.50      # dry-run (no creds needed)
 ```
@@ -60,8 +60,8 @@ Orders v2 create works with default scopes; capture needs buyer approval
 
 ## Measured, not claimed
 
-- 27/27 rail tests green; full repo suite 205 passed, 1 skipped, zero
-  regressions from the graph/oracle changes.
+- 27 paypal rail tests are the scoped claim; full-suite counts drift —
+  see README **Test baseline** after `pip install -r server/requirements.txt`.
 - Quote math verified: $100.00 -> 50c fee (0.5% free tier) -> 9,950c ->
   99,500,000 micro-USDC, all integer.
 - Router: `paypal/USD -> base/USDC` resolves `[origin, fiat]`; pre-existing

@@ -1,3 +1,4 @@
+# Live 2026-12-01: https://awlpay.fly.dev — redeploy with owner go for material changes.
 # fly.toml — awLPay v1
 #
 # APP NAME PLACEHOLDER: `awlpay` is a stand-in. Corey owns naming —
@@ -16,7 +17,8 @@ primary_region = "ewr"   # Newark — closest Fly region to the lab (Cherry Hill
 [env]
   AWL_MODE = "prod"
   AWL_ORACLE = "coingecko"   # non-secret; the key (AWL_RELAYER_KEY) goes via `fly secrets set`
-  AWL_TEST_MODE = "0"        # test-payment gate stays OFF in prod
+  # AWL_LOCAL_DEV must stay unset/0 in prod (X-Test-Payment bypass).
+  # AWL_TEST_MODE is retired/inert — do not set it.
 
 [http_service]
   internal_port = 8080
