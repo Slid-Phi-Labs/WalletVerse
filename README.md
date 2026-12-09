@@ -11,6 +11,12 @@ verify, the wallet refuses.
 | alexa-pay-mcp | `alexa-pay-mcp/` | An Alexa+ agent's wallet: self-hosted MCP server for x402 payments. |
 | computepay | `computepay/` | AI & agent usage billing: meter tokens/API/GPU, attribute cost, Stripe, dashboard. |
 
+## Tests
+
+Per part (no root gate yet): `agenTill/` — `node --test tests/*.test.js`;
+`alexa-pay-mcp/` and `awlpay/` — `python -m pytest`; `computepay/` has no
+tracked tests yet (scaffold).
+
 ## Provenance
 
 Fused from four repos with full history preserved (merge commits, not
