@@ -16,7 +16,7 @@ web3==8.0.0
 # --- XRPL rail: address validation, drops math, offline tx construction.
 # RPC goes through stdlib urllib (see server/xrpl.py) — xrpl-py's httpx
 # client misparses this runtime's proxy env.
-xrpl-py==5.2.0
+xrpl-py==5.2.1
 # --- optional: ONLY needed for Solana rails / dryrun-broadcast ---
 # server/chains.py imports these lazily; mock mode and the test suite run
 # without them. Commented out for the Fly mock-mode deploy (keeps the
