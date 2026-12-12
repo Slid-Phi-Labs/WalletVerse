@@ -17,6 +17,16 @@ primary_region = "ewr"   # Newark — closest Fly region to the lab (Cherry Hill
 [env]
   AWL_MODE = "prod"
   AWL_ORACLE = "coingecko"   # non-secret; the key (AWL_RELAYER_KEY) goes via `fly secrets set`
+  AWL_RPC_BASE = "https://mainnet.base.org"
+  AWL_RPC_ETHEREUM = "https://ethereum-rpc.publicnode.com"
+  AWL_RPC_POLYGON = "https://polygon-bor-rpc.publicnode.com"
+  AWL_RPC_ARBITRUM = "https://arb1.arbitrum.io/rpc"
+  AWL_RPC_SOLANA = "https://api.mainnet-beta.solana.com"
+  AWL_RPC_ETHEREUM_MAINNET = "https://ethereum-rpc.publicnode.com"
+  AWL_RPC_BASE_MAINNET = "https://mainnet.base.org"
+  AWL_RPC_POLYGON_MAINNET = "https://polygon-bor-rpc.publicnode.com"
+  AWL_RPC_ARBITRUM_MAINNET = "https://arb1.arbitrum.io/rpc"
+  AWL_RPC_SOLANA_MAINNET = "https://api.mainnet-beta.solana.com"
   # AWL_LOCAL_DEV must stay unset/0 in prod (X-Test-Payment bypass).
   # AWL_TEST_MODE is retired/inert — do not set it.
 

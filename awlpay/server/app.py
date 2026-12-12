@@ -408,17 +408,32 @@ def _method_404(request, want: str):
     return JSONResponse({"error": "not found"}, status_code=404)
 
 
+def _rail_status() -> dict:
+    """Public flags only. No addresses, no keys."""
+    return {
+        "execution": os.environ.get("AWL_EXECUTION_MODE", "mock"),
+        "broadcast": os.environ.get("AWL_BROADCAST", "0") == "1",
+        "chains_mainnet": os.environ.get("AWL_CHAINS_MAINNET_AUTHORIZED", "0") == "1",
+        "pay_to_set": x402.evm_pay_to() != x402.ZERO_ADDRESS,
+        "sol_pay_to_set": bool(x402.sol_pay_to()),
+    }
+
+
 async def health(request):
     if request.method != "GET":
         return _method_404(request, "GET")
-    return JSONResponse({"ok": True, "mode": MODE})
+    body = {"ok": True, "mode": MODE}
+    body.update(_rail_status())
+    return JSONResponse(body)
 
 
 async def healthz(request):
     """Fly http_service check target: 200 + version."""
     if request.method != "GET":
         return _method_404(request, "GET")
-    return JSONResponse({"ok": True, "version": VERSION, "mode": MODE})
+    body = {"ok": True, "version": VERSION, "mode": MODE}
+    body.update(_rail_status())
+    return JSONResponse(body)
 
 
 async def index(request):
@@ -433,6 +448,7 @@ async def index(request):
         "docs": "https://github.com/ceedot-rock/awlpay/blob/main/openapi.yaml",
         "version": VERSION,
         "mode": MODE,
+        **_rail_status(),
         "endpoints": ["/api/pay/quote (free)", "/api/pay/execute (402)",
                       "/health", "/healthz"],
         "tiers": {"0": "free: 0.5%/tx, no fixed fee",

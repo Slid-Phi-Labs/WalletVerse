@@ -125,11 +125,19 @@ EVM_RAILS = {
     BASE_MAINNET: {
         "label": "Base",
         "rpc_env": "AWL_RPC_BASE",
-        # No silent public fallback on the money rail: the operator must
-        # configure an RPC endpoint explicitly.
-        "fallback": [],
+        # Official Base RPC. Override with AWL_RPC_BASE.
+        "fallback": ["https://mainnet.base.org"],
         "usdc_env": "AWL_USDC_BASE",
         "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "testnet": False,
+    },
+    "eip155:1": {
+        "label": "Ethereum",
+        "rpc_env": "AWL_RPC_ETHEREUM",
+        "fallback": ["https://ethereum-rpc.publicnode.com",
+                     "https://eth.llamarpc.com"],
+        "usdc_env": "AWL_USDC_ETHEREUM",
+        "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
         "testnet": False,
     },
     BASE_SEPOLIA: {
@@ -221,10 +229,18 @@ def xrpl_enabled() -> bool:
         xrpl_pay_to()))
 
 
+def _prod_mode() -> bool:
+    return os.environ.get("AWL_MODE", "") == "prod"
+
+
 def configured_rails() -> list[tuple[str, dict]]:
-    """Rails that can actually be verified right now (have RPC URLs)."""
+    """Rails that can actually be verified right now (have RPC URLs).
+
+    Prod does not advertise testnet rails. A Sepolia transfer cannot
+    pay a mainnet execute.
+    """
     out = [(net, rail) for net, rail in EVM_RAILS.items()
-           if rail_rpcs(net)]
+           if rail_rpcs(net) and not (_prod_mode() and rail.get("testnet"))]
     if sol_pay_to():
         out.append((SOLANA_NETWORK, {"label": "Solana", "testnet": False}))
     if xrpl_enabled():
@@ -687,6 +703,8 @@ def verify_payment(proof, network, min_units, pay_to, used_set, rpc=None,
                                     ", ".join(list(EVM_RAILS)
                                               + [SOLANA_NETWORK]
                                               + list(XRPL_NETWORKS)))}
+    if _prod_mode() and rail.get("testnet"):
+        return False, {"reason": "testnet payments are refused in prod"}
     return _verify_evm(proof, network, rail, min_units, pay_to, used_set,
                        rpc, payer_sig=payer_sig, resource=resource)
 
@@ -897,6 +915,8 @@ def payment_terms(host: str, price_cents: int, reason: str | None = None,
                                  json.dumps(network))),
                 },
             })
+            continue
+        if pay_to == ZERO_ADDRESS:
             continue
         accepts.append({
             "scheme": PAY_SCHEME,

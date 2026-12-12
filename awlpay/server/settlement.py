@@ -50,6 +50,9 @@ def _mainnet_guard() -> None:
 
 
 def _default_adapters() -> dict:
+    if os.environ.get("AWL_CHAINS_MAINNET_AUTHORIZED", "0") == "1":
+        from .chains import mainnet_adapters
+        return mainnet_adapters()
     return {
         "ethereum": EvmAdapter("ethereum"),
         "base": EvmAdapter("base"),

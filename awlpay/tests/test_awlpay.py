@@ -208,6 +208,7 @@ def server():
     # but no real chain is ever touched — this module only exercises the
     # local-dev bypass. Real verification is covered in test_x402.py.
     os.environ["AWL_RPC_BASE"] = "http://127.0.0.1:9/"
+    os.environ["AWL_PAY_TO"] = "0x" + "11" * 20
     import uvicorn
     from server import app as appmod
     config = uvicorn.Config(appmod.app, host="127.0.0.1", port=8899,
@@ -231,7 +232,13 @@ def server():
 
 def test_http_health(server):
     with urllib.request.urlopen("http://127.0.0.1:%d/health" % server) as r:
-        assert json.load(r) == {"ok": True, "mode": "mock-local"}
+        body = json.load(r)
+    assert body["ok"] is True and body["mode"] == "mock-local"
+    assert body["execution"] == "mock"
+    assert body["broadcast"] is False
+    assert body["chains_mainnet"] is False
+    assert body["pay_to_set"] is True
+    assert body["sol_pay_to_set"] is False
 
 
 def test_http_quote_ok(server):

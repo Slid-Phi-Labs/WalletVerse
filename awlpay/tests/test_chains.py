@@ -58,6 +58,26 @@ def test_network_table_is_testnet_only():
             assert cfg["cluster"] == "devnet", chain
 
 
+def test_chains_mainnet_refuses_until_authorized(monkeypatch):
+    monkeypatch.delenv("AWL_CHAINS_MAINNET_AUTHORIZED", raising=False)
+    with pytest.raises(RuntimeError, match="AWL_CHAINS_MAINNET_AUTHORIZED"):
+        chains.assert_chains_mainnet("ethereum")
+
+
+def test_chains_mainnet_configs_when_authorized(monkeypatch):
+    monkeypatch.setenv("AWL_CHAINS_MAINNET_AUTHORIZED", "1")
+    eth = chains.assert_chains_mainnet("ethereum")
+    assert eth["chain_id"] == 1
+    assert eth["usdc"].lower() == "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    assert chains.assert_chains_mainnet("polygon")["chain_id"] == 137
+    assert chains.assert_chains_mainnet("arbitrum")["chain_id"] == 42161
+    sol = chains.assert_chains_mainnet("solana")
+    assert sol["cluster"] == "mainnet-beta"
+    # The testnet names still resolve to testnets.
+    assert chains.assert_testnet("ethereum")["chain_id"] == 11155111
+    assert chains.assert_testnet("solana")["cluster"] == "devnet"
+
+
 def test_assert_testnet_refuses_mainnet_and_unknown(monkeypatch):
     import copy
     fake = copy.deepcopy(chains._NETWORKS["ethereum"])
@@ -188,9 +208,51 @@ def test_solana_build_sign_offline():
     # signature verifies against the message bytes with the sender pubkey
     VerifyKey(bytes(Keypair.from_seed(SEED_A).pubkey())).verify(
         bytes(msg), bytes(Signature.from_string(signed["signature"])))
-    # SPL/USDC is an honest stub in v1
     ok, reason = ad.can_transfer("USDC")
-    assert ok is False and "spl_not_wired" in reason
+    assert ok is True and reason == "ok"
+    assert ad.token_decimals("USDC") == 6
+
+
+@needs_solders
+def test_solana_usdc_transfer_checked_offline():
+    """SPL USDC message is CreateIdempotent + TransferChecked of the amount."""
+    from solders.keypair import Keypair
+    ad = chains.SolanaAdapter()
+    recipient = str(Keypair.from_seed(bytes.fromhex("33" * 32)).pubkey())
+    built = ad.build_transfer(SEED_A, recipient, 1_500_000, token="USDC")
+    msg = built["message"]
+    assert built["token"] == "USDC"
+    assert len(msg.instructions) == 2
+    ata_ix, xfer_ix = msg.instructions
+    ata_program = str(msg.account_keys[ata_ix.program_id_index])
+    token_program = str(msg.account_keys[xfer_ix.program_id_index])
+    assert ata_program == chains._SOL_ATA_PROGRAM
+    assert token_program == chains._SOL_TOKEN_PROGRAM
+    assert ata_ix.data == bytes([1])
+    assert xfer_ix.data == bytes([12]) + (1_500_000).to_bytes(8, "little") + bytes([6])
+
+
+def test_ethereum_mainnet_rail_is_advertised():
+    from server import x402
+    rail = x402.EVM_RAILS["eip155:1"]
+    assert rail["testnet"] is False
+    assert rail["usdc"].lower() == "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    assert x402.rail_rpcs("eip155:1")
+    assert x402.rail_rpcs("eip155:8453")
+
+
+def test_prod_refuses_testnet_payments(monkeypatch):
+    from server import x402
+    monkeypatch.setenv("AWL_MODE", "prod")
+    monkeypatch.setenv("AWL_PAY_TO", "0x" + "ab" * 20)
+    nets = [net for net, _rail in x402.configured_rails()]
+    assert "eip155:8453" in nets
+    assert "eip155:1" in nets
+    assert "eip155:84532" not in nets
+    ok, info = x402.verify_payment(
+        "0x" + "11" * 32, "eip155:84532", 10000, "0x" + "ab" * 20, set())
+    assert ok is False
+    assert "testnet" in info["reason"]
 
 
 @needs_solders
@@ -321,15 +383,20 @@ def test_executor_unwired_hop_refuses_before_any_execution():
     assert eth_stub.calls == [] and base_stub.calls == []  # atomic
 
 
-def test_executor_solana_spl_is_unwired():
-    ad = chains.SolanaAdapter()  # real adapter, offline-safe here
+@needs_solders
+def test_executor_solana_usdc_is_wired(monkeypatch):
+    ad = chains.SolanaAdapter()
+    monkeypatch.setattr(
+        chains.SolanaAdapter, "simulate",
+        lambda self, tx_b64: {"ok": True, "err": None, "units_consumed": 1})
     ex = executor.PathExecutor({"solana": ad}, mode="dryrun")
     path = [{"chain": "solana", "token": "USDC", "hop": "origin"}]
-    out = ex.execute(path, 10_000,
-                     MockOracle({("solana", "USDC"): 1.0}))
-    assert out["refused"] is True
-    assert out["status"] == "refused_unwired_hop"
-    assert "spl_not_wired" in out["detail"]
+    out = ex.execute(path, 10_000, MockOracle({("solana", "USDC"): 1.0}))
+    assert out["refused"] is False
+    assert out["status"] == "ok"
+    hop = out["hops"][0]
+    assert hop["token"] == "USDC"
+    assert hop["amount_base_units"] == 100_000_000
 
 
 def test_executor_dryrun_single_hop_stub():

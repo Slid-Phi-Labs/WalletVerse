@@ -3,29 +3,26 @@
 =====================================================================
 SAFETY LAW — READ BEFORE TOUCHING
 ---------------------------------------------------------------------
-* TESTNETS ONLY. The NETWORKS table below contains testnet configs
-  exclusively (Sepolia, Base Sepolia, Polygon Amoy, Arbitrum Sepolia,
-  Solana devnet). Mainnet chain ids (1, 8453, 137, 42161) and Solana
-  mainnet-beta are HARD-REFUSED by assert_testnet() — no env var can
-  override that. A mainnet flip is a deliberate CODE change plus
-  Corey's explicit per-charge approval, never a config flip.
-* AWL_MAINNET_ENABLED=1 (see settlement.py) refuses LOUDLY before any
-  of this code is reached.
+* The generic path is TESTNET ONLY. assert_testnet() hard-refuses
+  mainnet chain ids (1, 8453, 137, 42161) and Solana mainnet-beta.
+  No env var bypasses that function.
+* Authorized mainnet for ethereum, base, polygon, arbitrum, and solana
+  is a separate path. AWL_CHAINS_MAINNET_AUTHORIZED=1 selects
+  assert_chains_mainnet(). Broadcast on that path still requires
+  AWL_BROADCAST=1. AWL_MAINNET_ENABLED=1 still refuses in settlement.py.
 * Broadcasts are additionally gated on AWL_BROADCAST=1. Without it,
   broadcast mode RAISES instead of silently downgrading to dry-run.
 * Keys: AWL_SETTLER_KEY_<chain> (64 hex chars = 32-byte seed). Unset
   -> a THROWAWAY key is generated per process and REPORTED as such.
-  NEVER Corey's keys, never mainnet keys — this module must never see
-  them. NO real funds move: testnet coins and throwaway keys only.
 =====================================================================
 
 Two adapter families:
     EvmAdapter    — web3.py. Native transfers + ERC-20 USDC transfers.
                     simulate() = eth_call against the testnet RPC.
-    SolanaAdapter — solders + stdlib JSON-RPC. Native SOL system
-                    transfers. simulate() = simulateTransaction with
-                    replaceRecentBlockhash. SPL/USDC transfers are NOT
-                    wired in v1 (can_transfer("USDC") is False, loud).
+    SolanaAdapter — solders + stdlib JSON-RPC. Native SOL and SPL USDC
+                    (associated-token create + TransferChecked).
+                    simulate() = simulateTransaction with
+                    replaceRecentBlockhash.
 
 All network I/O lives in simulate()/broadcast()/fill methods. build_*
 and sign() are pure offline operations (no RPC needed), which is what
@@ -95,8 +92,59 @@ _NETWORKS: dict[str, dict] = {
 # USDC decimals are 6 on every ecosystem (Circle's rule).
 USDC_DECIMALS = 6
 
-# Mainnet ids that can NEVER execute here, whatever the table says.
+# Mainnet ids the generic testnet path can NEVER execute.
+# The authorized path is assert_chains_mainnet(), not this table.
 _MAINNET_EVM_CHAIN_IDS = {1, 8453, 137, 42161}
+
+# Canonical mainnet. Selected only by assert_chains_mainnet().
+# AWL_CHAINS_MAINNET_AUTHORIZED=1. USDC is Circle native on each chain.
+_CHAINS_MAINNET: dict[str, dict] = {
+    "ethereum": {
+        "label": "mainnet", "family": "evm", "chain_id": 1,
+        "rpc_env": "AWL_RPC_ETHEREUM_MAINNET",
+        "rpc_default": "https://ethereum-rpc.publicnode.com",
+        "native": "ETH", "native_decimals": 18,
+        "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "explorer": "https://etherscan.io",
+        "chains_mainnet": True,
+    },
+    "base": {
+        "label": "base", "family": "evm", "chain_id": 8453,
+        "rpc_env": "AWL_RPC_BASE_MAINNET",
+        "rpc_default": "https://mainnet.base.org",
+        "native": "ETH", "native_decimals": 18,
+        "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "explorer": "https://basescan.org",
+        "chains_mainnet": True,
+    },
+    "polygon": {
+        "label": "polygon", "family": "evm", "chain_id": 137,
+        "rpc_env": "AWL_RPC_POLYGON_MAINNET",
+        "rpc_default": "https://polygon-bor-rpc.publicnode.com",
+        "native": "POL", "native_decimals": 18,
+        "usdc": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+        "explorer": "https://polygonscan.com",
+        "chains_mainnet": True,
+    },
+    "arbitrum": {
+        "label": "arbitrum", "family": "evm", "chain_id": 42161,
+        "rpc_env": "AWL_RPC_ARBITRUM_MAINNET",
+        "rpc_default": "https://arb1.arbitrum.io/rpc",
+        "native": "ETH", "native_decimals": 18,
+        "usdc": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+        "explorer": "https://arbiscan.io",
+        "chains_mainnet": True,
+    },
+    "solana": {
+        "label": "mainnet-beta", "family": "solana", "cluster": "mainnet-beta",
+        "rpc_env": "AWL_RPC_SOLANA_MAINNET",
+        "rpc_default": "https://api.mainnet-beta.solana.com",
+        "native": "SOL", "native_decimals": 9,
+        "usdc_mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "explorer": "https://explorer.solana.com",
+        "chains_mainnet": True,
+    },
+}
 
 # ---------------------------------------------------------------------------
 # Toll settlement mainnet (Base). Corey's explicit authorization, recorded in
@@ -275,6 +323,35 @@ def assert_testnet(chain: str) -> dict:
     return cfg
 
 
+def assert_chains_mainnet(chain: str) -> dict:
+    """Mainnet config for ethereum, base, polygon, arbitrum, or solana.
+
+    Requires AWL_CHAINS_MAINNET_AUTHORIZED=1. The testnet table is unchanged.
+    """
+    if os.environ.get("AWL_CHAINS_MAINNET_AUTHORIZED", "0") != "1":
+        raise RuntimeError(
+            "REFUSED: AWL_CHAINS_MAINNET_AUTHORIZED != 1 — "
+            "mainnet execution is not authorized")
+    cfg = _CHAINS_MAINNET.get(chain)
+    if cfg is None:
+        raise ValueError("unknown mainnet chain %r" % chain)
+    cfg = dict(cfg)
+    cfg["rpc_url"] = os.environ.get(cfg["rpc_env"], "").strip() or cfg["rpc_default"]
+    print("LOUD: chain mainnet authorized — %s" % chain, flush=True)
+    return cfg
+
+
+def mainnet_adapters() -> dict:
+    """Adapters bound to the authorized mainnet configs."""
+    return {
+        "ethereum": EvmAdapter("ethereum", cfg_override=assert_chains_mainnet("ethereum")),
+        "base": EvmAdapter("base", cfg_override=assert_chains_mainnet("base")),
+        "polygon": EvmAdapter("polygon", cfg_override=assert_chains_mainnet("polygon")),
+        "arbitrum": EvmAdapter("arbitrum", cfg_override=assert_chains_mainnet("arbitrum")),
+        "solana": SolanaAdapter("solana", cfg_override=assert_chains_mainnet("solana")),
+    }
+
+
 def broadcast_allowed(chain: str) -> tuple[bool, str]:
     """Broadcast gate: testnet-only AND AWL_BROADCAST=1. (ok, reason)."""
     assert_testnet(chain)  # raises on mainnet — never gated, always refused
@@ -432,6 +509,9 @@ class EvmAdapter:
 
     def broadcast(self, raw_tx_hex: str) -> str:
         """Broadcast a signed raw tx. GATED: AWL_BROADCAST=1 + testnet."""
+        if self.cfg.get("chain_id") in _MAINNET_EVM_CHAIN_IDS:
+            raise RuntimeError(
+                "REFUSED: generic broadcast does not send mainnet")
         ok, reason = broadcast_allowed(self.chain)
         if not ok:
             raise RuntimeError(reason)
@@ -461,6 +541,22 @@ class EvmAdapter:
         assert_toll_mainnet()  # re-asserts TOLL_MAINNET_AUTHORIZED=1, logs LOUD
         w3 = self._w3client()
         self._check_chain_id()  # node must report 8453
+        raw = raw_tx_hex[2:] if raw_tx_hex.startswith("0x") else raw_tx_hex
+        tx_hash = w3.eth.send_raw_transaction(bytes.fromhex(raw))
+        return "0x" + tx_hash.hex()
+
+    def broadcast_chain_mainnet(self, raw_tx_hex: str) -> str:
+        """Broadcast on an authorized chain mainnet config. Not the testnet path."""
+        if self.cfg.get("chains_mainnet") is not True:
+            raise RuntimeError(
+                "REFUSED: broadcast_chain_mainnet requires a chains_mainnet config")
+        if self.cfg.get("chain_id") not in _MAINNET_EVM_CHAIN_IDS:
+            raise RuntimeError("REFUSED: chain id is not a known mainnet")
+        assert_chains_mainnet(self.chain)
+        if os.environ.get("AWL_BROADCAST", "0") != "1":
+            raise RuntimeError("refused: AWL_BROADCAST != 1 — not broadcasting")
+        w3 = self._w3client()
+        self._check_chain_id()
         raw = raw_tx_hex[2:] if raw_tx_hex.startswith("0x") else raw_tx_hex
         tx_hash = w3.eth.send_raw_transaction(bytes.fromhex(raw))
         return "0x" + tx_hash.hex()
@@ -526,7 +622,10 @@ class EvmAdapter:
         tx = self.fill_live(seed, self.build_transfer(
             seed, to_address, base_units, token))
         signed = self.sign(seed, tx)
-        tx_hash = self.broadcast(signed["raw_tx"])
+        if self.cfg.get("chains_mainnet") is True:
+            tx_hash = self.broadcast_chain_mainnet(signed["raw_tx"])
+        else:
+            tx_hash = self.broadcast(signed["raw_tx"])
         return {
             "tx_id": tx_hash,
             "raw_tx": "0x" + signed["raw_tx"],
@@ -772,8 +871,57 @@ def toll_send_usdc(slot: str, to_address: str, amount_uusdc: int,
 
 
 # --------------------------------------------------------------------------
-# Solana adapter (solders + stdlib JSON-RPC). Native SOL system transfers
-# only in v1 — SPL/USDC is a declared stub (can_transfer False, loud).
+# Solana adapter (solders + stdlib JSON-RPC). Native SOL and SPL USDC.
+# --------------------------------------------------------------------------
+_SOL_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+_SOL_ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+_SOL_SYSTEM_PROGRAM = "11111111111111111111111111111111"
+
+
+def _sol_ata(owner, mint):
+    """Associated token account for owner + mint (classic token program)."""
+    from solders.pubkey import Pubkey
+    token_program = Pubkey.from_string(_SOL_TOKEN_PROGRAM)
+    ata_program = Pubkey.from_string(_SOL_ATA_PROGRAM)
+    addr, _bump = Pubkey.find_program_address(
+        [bytes(owner), bytes(token_program), bytes(mint)], ata_program)
+    return addr
+
+
+def _sol_create_ata_ix(payer, owner, mint):
+    """CreateIdempotent (byte 1) for the associated token account."""
+    from solders.instruction import AccountMeta, Instruction
+    from solders.pubkey import Pubkey
+    token_program = Pubkey.from_string(_SOL_TOKEN_PROGRAM)
+    ata_program = Pubkey.from_string(_SOL_ATA_PROGRAM)
+    system = Pubkey.from_string(_SOL_SYSTEM_PROGRAM)
+    ata = _sol_ata(owner, mint)
+    accounts = [
+        AccountMeta(payer, True, True),
+        AccountMeta(ata, False, True),
+        AccountMeta(owner, False, False),
+        AccountMeta(mint, False, False),
+        AccountMeta(system, False, False),
+        AccountMeta(token_program, False, False),
+    ]
+    return Instruction(ata_program, bytes([1]), accounts)
+
+
+def _sol_transfer_checked_ix(source, mint, dest, owner, amount, decimals):
+    """SPL Token TransferChecked (index 12). amount is base units."""
+    from solders.instruction import AccountMeta, Instruction
+    from solders.pubkey import Pubkey
+    token_program = Pubkey.from_string(_SOL_TOKEN_PROGRAM)
+    data = bytes([12]) + int(amount).to_bytes(8, "little") + bytes([int(decimals)])
+    accounts = [
+        AccountMeta(source, False, True),
+        AccountMeta(mint, False, False),
+        AccountMeta(dest, False, True),
+        AccountMeta(owner, True, False),
+    ]
+    return Instruction(token_program, data, accounts)
+
+
 # --------------------------------------------------------------------------
 def _sol_rpc(url: str, method: str, params: list) -> dict:
     body = json.dumps({"jsonrpc": "2.0", "id": 1,
@@ -785,14 +933,14 @@ def _sol_rpc(url: str, method: str, params: list) -> dict:
 
 
 class SolanaAdapter:
-    """Native SOL system transfers on Solana devnet."""
+    """Native SOL and SPL USDC. Devnet unless a mainnet cfg_override is passed."""
 
-    def __init__(self, chain: str = "solana"):
+    def __init__(self, chain: str = "solana", cfg_override: dict | None = None):
         if chain != "solana":
             raise ValueError("SolanaAdapter only serves 'solana', got %r"
                              % chain)
         self.chain = chain
-        self.cfg = assert_testnet(chain)
+        self.cfg = cfg_override if cfg_override is not None else assert_testnet(chain)
 
     @property
     def rpc_url(self) -> str:
@@ -806,39 +954,59 @@ class SolanaAdapter:
     def can_transfer(self, token: str) -> tuple[bool, str]:
         if token == self.cfg["native"]:
             return True, "ok"
-        return False, ("solana_spl_not_wired: SPL token %r transfers are not "
-                       "wired in v1 (native SOL only)" % token)
+        if token == "USDC" and self.cfg.get("usdc_mint"):
+            return True, "ok"
+        return False, "solana: token %r is not wired" % token
 
     def token_decimals(self, token: str) -> int:
+        if token == "USDC":
+            return USDC_DECIMALS
         if token == self.cfg["native"]:
             return self.cfg["native_decimals"]
-        raise ValueError("solana_spl_not_wired: %r" % token)
+        raise ValueError("solana: token %r is not wired" % token)
 
     def build_transfer(self, seed: bytes, to_address: str,
-                       lamports: int, blockhash=None) -> dict:
-        """Build an unsigned system-transfer message. Offline.
+                       amount: int, blockhash=None, token: str | None = None) -> dict:
+        """Build an unsigned SOL or SPL-USDC message. Offline.
 
         blockhash defaults to the zero hash (placeholder) — the node
         replaces it when simulating with replaceRecentBlockhash, and
-        broadcast() always fetches a fresh one."""
-        ok, reason = self.can_transfer(self.cfg["native"])
-        if not ok:  # pragma: no cover — native always wired
+        broadcast() always fetches a fresh one. USDC is TransferChecked
+        into the recipient associated-token account, preceded by
+        CreateIdempotent so a missing account is created in the same tx."""
+        token = token or self.cfg["native"]
+        ok, reason = self.can_transfer(token)
+        if not ok:
             raise ValueError(reason)
-        if lamports < 0:
-            raise ValueError("lamports must be >= 0")
+        if amount < 0:
+            raise ValueError("amount must be >= 0")
         from solders.hash import Hash
         from solders.keypair import Keypair
         from solders.message import Message
         from solders.pubkey import Pubkey
-        from solders.system_program import TransferParams, transfer
         kp = Keypair.from_seed(seed)
+        bh = blockhash or Hash.default()
+        if token == "USDC":
+            mint = Pubkey.from_string(self.cfg["usdc_mint"])
+            dest_owner = Pubkey.from_string(to_address)
+            source = _sol_ata(kp.pubkey(), mint)
+            dest = _sol_ata(dest_owner, mint)
+            ixs = [
+                _sol_create_ata_ix(kp.pubkey(), dest_owner, mint),
+                _sol_transfer_checked_ix(
+                    source, mint, dest, kp.pubkey(), amount, USDC_DECIMALS),
+            ]
+            msg = Message.new_with_blockhash(ixs, kp.pubkey(), bh)
+            return {"message": msg, "amount": amount, "to": to_address,
+                    "token": "USDC"}
+        from solders.system_program import TransferParams, transfer
         ix = transfer(TransferParams(
             from_pubkey=kp.pubkey(),
             to_pubkey=Pubkey.from_string(to_address),
-            lamports=lamports))
-        msg = Message.new_with_blockhash(
-            [ix], kp.pubkey(), blockhash or Hash.default())
-        return {"message": msg, "lamports": lamports, "to": to_address}
+            lamports=amount))
+        msg = Message.new_with_blockhash([ix], kp.pubkey(), bh)
+        return {"message": msg, "lamports": amount, "to": to_address,
+                "token": token}
 
     def sign(self, seed: bytes, built: dict) -> dict:
         """Sign offline. Returns {tx_base64, signature, message_bytes}."""
@@ -876,24 +1044,43 @@ class SolanaAdapter:
             return {"ok": False, "error": "%s: %s"
                     % (type(e).__name__, str(e)[:300])}
 
-    def broadcast(self, seed: bytes, to_address: str, lamports: int) -> str:
-        """Build with a FRESH blockhash, sign, sendTransaction. GATED."""
-        ok, reason = broadcast_allowed(self.chain)
-        if not ok:
-            raise RuntimeError(reason)
+    def _send(self, seed: bytes, to_address: str, amount: int, token: str) -> str:
+        """Fresh blockhash, sign, sendTransaction. Caller already passed the gate."""
         from solders.hash import Hash
         latest = _sol_rpc(self.rpc_url, "getLatestBlockhash",
                           [{"commitment": "confirmed"}])
-        bh = Hash.from_string(
-            latest["result"]["value"]["blockhash"])
-        built = self.build_transfer(seed, to_address, lamports, blockhash=bh)
+        bh = Hash.from_string(latest["result"]["value"]["blockhash"])
+        built = self.build_transfer(
+            seed, to_address, amount, blockhash=bh, token=token)
         signed = self.sign(seed, built)
         resp = _sol_rpc(self.rpc_url, "sendTransaction", [
             signed["tx_base64"],
             {"encoding": "base64", "skipPreflight": False,
              "preflightCommitment": "confirmed"},
         ])
+        if resp.get("error"):
+            raise RuntimeError("solana sendTransaction: %s" % resp["error"])
         return resp["result"]
+
+    def broadcast(self, seed: bytes, to_address: str, lamports: int) -> str:
+        """Build with a FRESH blockhash, sign, sendTransaction. GATED."""
+        if self.cfg.get("cluster") in _MAINNET_SOLANA_CLUSTERS:
+            raise RuntimeError(
+                "REFUSED: generic broadcast does not send mainnet")
+        ok, reason = broadcast_allowed(self.chain)
+        if not ok:
+            raise RuntimeError(reason)
+        return self._send(seed, to_address, lamports, self.cfg["native"])
+
+    def broadcast_chain_mainnet(self, seed: bytes, to_address: str,
+                                amount: int, token: str | None = None) -> str:
+        """Send SOL or USDC on mainnet-beta. Requires the authorization flag."""
+        if self.cfg.get("chains_mainnet") is not True or self.cfg.get("cluster") != "mainnet-beta":
+            raise RuntimeError("REFUSED: solana mainnet config required")
+        assert_chains_mainnet("solana")
+        if os.environ.get("AWL_BROADCAST", "0") != "1":
+            raise RuntimeError("refused: AWL_BROADCAST != 1 — not broadcasting")
+        return self._send(seed, to_address, amount, token or self.cfg["native"])
 
     # -- executor-facing convenience ------------------------------------
     def dryrun_transfer(self, seed: bytes, to_address: str,
@@ -902,7 +1089,7 @@ class SolanaAdapter:
         ok, reason = self.can_transfer(token)
         if not ok:
             raise ValueError(reason)
-        built = self.build_transfer(seed, to_address, lamports)
+        built = self.build_transfer(seed, to_address, lamports, token=token)
         signed = self.sign(seed, built)
         sim = self.simulate(signed["tx_base64"])
         return {
@@ -921,11 +1108,27 @@ class SolanaAdapter:
         ok, reason = self.can_transfer(token)
         if not ok:
             raise ValueError(reason)
-        signature = self.broadcast(seed, to_address, lamports)
+        if self.cfg.get("chains_mainnet") is True:
+            signature = self.broadcast_chain_mainnet(
+                seed, to_address, lamports, token)
+        elif token == self.cfg["native"]:
+            signature = self.broadcast(seed, to_address, lamports)
+        else:
+            if self.cfg.get("cluster") in _MAINNET_SOLANA_CLUSTERS:
+                raise RuntimeError(
+                    "REFUSED: generic broadcast does not send mainnet")
+            ok, reason = broadcast_allowed(self.chain)
+            if not ok:
+                raise RuntimeError(reason)
+            signature = self._send(seed, to_address, lamports, token)
+        if self.cfg.get("cluster") == "mainnet-beta":
+            explorer = "https://explorer.solana.com/tx/%s" % signature
+        else:
+            explorer = ("https://explorer.solana.com/tx/%s?cluster=devnet"
+                        % signature)
         return {
             "tx_id": signature,
             "signature": signature,
             "broadcast": True,
-            "explorer": ("https://explorer.solana.com/tx/%s?cluster=devnet"
-                         % signature),
+            "explorer": explorer,
         }
