@@ -7,7 +7,7 @@ uvicorn==0.55.0
 anyio==4.16.0
 click==8.5.1
 h11==0.16.0
-idna==3.21
+idna==3.22
 typing-extensions==4.16.0
 # --- EVM chain support: REQUIRED for the toll send path (chains.py EvmAdapter)
 # and any EVM payment verification that broadcasts. Was wrongly marked
